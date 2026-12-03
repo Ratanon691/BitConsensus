@@ -1,5 +1,13 @@
 # BitConsensus
 
+**BitConsensus: Semantically Governed Incremental Hyperdimensional Index for Online RAG**
+
+Rattanon Tunwittaya · rattanon.tun@gmail.com
+
+Designed and built as an independent study project for the degree of Master of
+Engineering in Artificial Intelligence and Internet of Things at Sirindhorn International
+Institute of Technology, Thammasat University.
+
 A binary vector index that reorganizes itself as the corpus changes, so it never has to
 be rebuilt from scratch.
 
