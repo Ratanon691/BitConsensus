@@ -97,10 +97,11 @@ which is the condition being tested. Final checkpoint, 108,520 documents.
 | BitConsensus | 4.61% | 0.519 | 0.440 | 0.513 |
 | FAISS IVF, nprobe 16 | 4.83% | 0.516 | 0.364 | 0.409 |
 
-At the same ~5% scan depth, the gap to exact search - again the ceiling for this embedding
-- on the newest domain is 0.051 for BitConsensus against 0.154 for the frozen quantizer.
-Look at the android column: on the domain the quantizer was actually trained on, the two
-are level. The separation only shows up on domains it never saw, and it widens with
+At the same ~5% scan depth, the gap to exact search on the newest domain is 0.051 for
+BitConsensus against 0.154 for the frozen quantizer. Exact search is again the ceiling for
+this embedding, so that gap is what each index gives up against the best the embedding can
+do. Look at the android column: on the domain the quantizer was actually trained on, the
+two are level. The separation only shows up on domains it never saw, and it widens with
 arrival order. The frozen IVF can close that gap by scanning harder, but it needs nprobe
 96 to do it - 20.3% of the corpus, about four times the budget.
 
