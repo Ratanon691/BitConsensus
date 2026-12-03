@@ -9,34 +9,35 @@ from src.utils.distance_func import DCDD_abs
 from src.utils.bitops import hamming_weight,single_unpacking_bits, batch_unpacking_bits
 from src.config import D
 
-def batch_retriever(manager: Manager, packed_queries: torch.Tensor, k_clusters: int = 3):
-    result = []
-    active_sup_idx_tensor = torch.tensor(list(manager.top_down_map.keys()), dtype=torch.int32, device=manager.device)
-    for packed_query in packed_queries:
-        xor_result = torch.bitwise_xor(packed_query, manager.packed_sup_centroid_matrix[active_sup_idx_tensor])
-        ham_dist_tensor = hamming_weight(xor_result)
-        entry_point_supercluster_idx = torch.topk(ham_dist_tensor, min(k_clusters, len(ham_dist_tensor)), largest = False)
-        entry_point_supercluster_global_id = active_sup_idx_tensor[entry_point_supercluster_idx]
-        children_idx_tensor = torch.tensor(manager.top_down_map[entry_point_supercluster_global_id], dtype = torch.int64, device = manager.device)
-        children_centroid_matrix = manager.packed_base_centroid_matrix[children_idx_tensor]
-        unpacked_children_centroid = batch_unpacking_bits(children_centroid_matrix)
-        children_mask_matrix = manager.base_mask_matrix[children_idx_tensor]
-        unpacked_query = single_unpacking_bits(packed_query)
+#old code don't use the batch version
+# def batch_retriever(manager: Manager, packed_queries: torch.Tensor, k_clusters: int = 3):
+#     result = []
+#     active_sup_idx_tensor = torch.tensor(list(manager.top_down_map.keys()), dtype=torch.int32, device=manager.device)
+#     for packed_query in packed_queries:
+#         xor_result = torch.bitwise_xor(packed_query, manager.packed_sup_centroid_matrix[active_sup_idx_tensor])
+#         ham_dist_tensor = hamming_weight(xor_result)
+#         entry_point_supercluster_idx = torch.topk(ham_dist_tensor, min(k_clusters, len(ham_dist_tensor)), largest = False)
+#         entry_point_supercluster_global_id = active_sup_idx_tensor[entry_point_supercluster_idx]
+#         children_idx_tensor = torch.tensor(manager.top_down_map[entry_point_supercluster_global_id], dtype = torch.int64, device = manager.device)
+#         children_centroid_matrix = manager.packed_base_centroid_matrix[children_idx_tensor]
+#         unpacked_children_centroid = batch_unpacking_bits(children_centroid_matrix)
+#         children_mask_matrix = manager.base_mask_matrix[children_idx_tensor]
+#         unpacked_query = single_unpacking_bits(packed_query)
 
-        unsorted_DCDD_tensor = DCDD_abs(manager, unpacked_query, unpacked_children_centroid, children_mask_matrix, D)
-        DCDD_scores, best_local_cluster_ids = torch.topk(unsorted_DCDD_tensor, min(k_clusters,len(unsorted_DCDD_tensor)), largest = False)
-        best_global_cluster_id = children_idx_tensor[best_local_cluster_ids]
-        doc_ids = []
-        for cluster_idx in best_global_cluster_id:
-            doc_ids.extend(manager.base_cluster_list[cluster_idx.item()].doc_ids_list)
-        doc_ids_tensor = torch.tensor(doc_ids,dtype = torch.int64, device = manager.device)
-        packed_candidate_doc_matrix = manager.global_packed_doc_matrix[doc_ids_tensor]
-        doc_level_xor_result = torch.bitwise_xor(packed_query, packed_candidate_doc_matrix)
-        unsorted_doc_ham_dist_tensor = hamming_weight(doc_level_xor_result)
-        sorted_doc_ham_dist_tensor, doc_idx = torch.sort(unsorted_doc_ham_dist_tensor)
-        ranked_doc_ids = doc_ids_tensor[doc_idx]
-        result.append((ranked_doc_ids, sorted_doc_ham_dist_tensor))
-    return result
+#         unsorted_DCDD_tensor = DCDD_abs(manager, unpacked_query, unpacked_children_centroid, children_mask_matrix, D)
+#         DCDD_scores, best_local_cluster_ids = torch.topk(unsorted_DCDD_tensor, min(k_clusters,len(unsorted_DCDD_tensor)), largest = False)
+#         best_global_cluster_id = children_idx_tensor[best_local_cluster_ids]
+#         doc_ids = []
+#         for cluster_idx in best_global_cluster_id:
+#             doc_ids.extend(manager.base_cluster_list[cluster_idx.item()].doc_ids_list)
+#         doc_ids_tensor = torch.tensor(doc_ids,dtype = torch.int64, device = manager.device)
+#         packed_candidate_doc_matrix = manager.global_packed_doc_matrix[doc_ids_tensor]
+#         doc_level_xor_result = torch.bitwise_xor(packed_query, packed_candidate_doc_matrix)
+#         unsorted_doc_ham_dist_tensor = hamming_weight(doc_level_xor_result)
+#         sorted_doc_ham_dist_tensor, doc_idx = torch.sort(unsorted_doc_ham_dist_tensor)
+#         ranked_doc_ids = doc_ids_tensor[doc_idx]
+#         result.append((ranked_doc_ids, sorted_doc_ham_dist_tensor))
+#     return result
 
 def retriever(manager: Manager, packed_queries: torch.Tensor, k_cluster: int = 3):
     result = []
