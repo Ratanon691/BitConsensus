@@ -18,12 +18,12 @@ is one threshold derived once without labels. Its landing between the two superv
 the point of the figure: stricter than topical similarity, looser than near-duplication.
 
 Reads either the JSON the validation script saves, or the pasted CSV that
-scripts.dump_noise_subtraction_csv prints -- so the run can happen on a host without matplotlib and
+scripts.ablations.dump_noise_subtraction_csv prints -- so the run can happen on a host without matplotlib and
 the figure can be produced somewhere else.
 
 usage:
-  python -m scripts.plot_noise_subtraction
-  python -m scripts.plot_noise_subtraction --in=sns_dump.csv --out=sns_validation
+  python -m scripts.ablations.plot_noise_subtraction
+  python -m scripts.ablations.plot_noise_subtraction --in=sns_dump.csv --out=sns_validation
 """
 import json
 import os

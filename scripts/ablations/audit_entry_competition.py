@@ -20,10 +20,10 @@ reports how many documents sit behind each entry type, which is what makes a cap
 Read-only: nothing is mutated, and the build RNG is never touched.
 
 usage:
-  python -m scripts.audit_entry_competition bench_tmp/hier_t2/churn_structure_s0_base.pt
-  python -m scripts.audit_entry_competition bench_tmp/exhaustive_control/drift_structure_s0_after_gaming.pt --k=3
+  python -m scripts.ablations.audit_entry_competition bench_tmp/hier_t2/churn_structure_s0_base.pt
+  python -m scripts.ablations.audit_entry_competition bench_tmp/exhaustive_control/drift_structure_s0_after_gaming.pt --k=3
   # compare two structures in one go:
-  python -m scripts.audit_entry_competition a.pt b.pt
+  python -m scripts.ablations.audit_entry_competition a.pt b.pt
 """
 import sys
 

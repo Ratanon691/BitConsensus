@@ -3,8 +3,8 @@ Print the drift mask ablation results as one compact CSV, so the curves can be m
 by copying text rather than files.
 
 usage:
-  python -m scripts.dump_mask_drift_csv              # scan budget 5000
-  python -m scripts.dump_mask_drift_csv --budget=1000
+  python -m scripts.ablations.dump_mask_drift_csv              # scan budget 5000
+  python -m scripts.ablations.dump_mask_drift_csv --budget=1000
 """
 import glob
 import json

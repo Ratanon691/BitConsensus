@@ -1,143 +1,282 @@
 # BitConsensus
 
-A partition-based vector index for streaming RAG that **measures whether the documents inside a
-cluster still belong together**, and uses that measurement to decide where new documents go and
-which parts of the structure to repair — so it never has to rebuild itself.
+A binary vector index that reorganizes itself as the corpus changes, so it never has to
+be rebuilt from scratch.
 
-Existing adaptive indexes (SPFresh, Ada-IVF, DeDrift) all decide what to repair from geometry:
-partition size, centroid displacement, query frequency. None of them look at the *content* of a
-partition. But two partitions can share a centroid and a document count while one is tightly
-coherent and the other is incoherent — and a centroid cannot tell them apart. BitConsensus makes
-that difference measurable, and acts on it.
+Most partition-based indexes train a quantizer once, freeze it, and route everything that
+arrives afterward through that fixed partitioning. That works until the data starts
+drifting away from whatever the quantizer was trained on. Then documents get assigned to
+whichever partition happens to be nearest, placement quality decays, and search quality
+goes with it. The usual fix is to periodically throw the index away and rebuild it, which
+costs the same whether ten documents changed or ten million.
 
----
+BitConsensus handles that drift to a degree, without ever rebuilding globally. Some
+indexes already repair themselves incrementally - SPFresh splits and merges in place,
+Ada-IVF picks partitions to re-cluster by size, centroid movement and access frequency.
+But they all decide what to fix from geometry and heuristics. None of them looks at what
+the documents inside a partition actually say.
 
-## Results
+That's the gap this fills. Every cluster keeps a running count of how much its documents
+agree, dimension by dimension. From that count it derives a sparse signature of the
+dimensions where the agreement is concentrated, and the signature doesn't grow or shrink
+with how many documents the cluster holds. A centroid tells you where a cluster is; this
+signature tells you what's in it. Routing consults the signature in proportion to how
+well established it is, and falls back on plain Hamming distance when it isn't
+trustworthy yet. A maintenance pass then runs periodically to repair whatever the
+signature says has gone bad - locally, touching only the clusters that need it.
 
-Evaluated on CQADupStack (108,520 documents, 3,864 judged queries) under a bounded scan budget of
-5,000 documents per query — roughly 5% of the corpus. Mean ± s.d. over seeds 0, 1, 2.
+## Hardware
 
-| Index | nDCG@10 | Recall@100 | MRR | Memory / doc |
+Every index evaluation at 100,000 documents ran on an A40, both the GPU and the CPU arms,
+because a corpus that size is beyond what a laptop can build in reasonable time.
+
+The RAG pipeline is the exception, and it makes the point better than any table here: the
+whole thing runs on a MacBook Air M1 with 8 GB of RAM, CPU only. Index build over 30,000
+documents, BM25, and a local Gemma 3 through Ollama all fit inside that envelope.
+
+Both models are off the shelf and unmodified. Gemma 3 is pulled through Ollama and run as
+distributed, with no fine-tuning, no quantization beyond what ships with it, and no
+adapters; the only thing shaping its behavior is the prompt. MiniLM is likewise used as
+published, with no retraining for this corpus. Nothing in the retrieval quality or the
+refusal behavior below comes from a model that was tuned to make this work.
+
+## Encoding
+
+Documents go through `all-MiniLM-L6-v2` - a small six-layer sentence transformer at 384
+dimensions - then through a fixed random projection to 5,120 dimensions, then get
+thresholded at zero and packed 64 bits to an int64.
+
+That is where the compactness comes from, and it is worth seeing the arithmetic. The
+MiniLM output on its own is 384 floats, which is 1,536 bytes per document - exactly what
+FAISS Flat stores. After projection and binarization the same document is 5,120 bits, or
+640 bytes. Thirteen times the dimensions at 42% of the size, because each one costs a bit
+instead of four bytes.
+
+The other half of the point is the model. No heavy embedding model is needed to make this
+work: MiniLM is about 90 MB and runs comfortably on laptop CPU, and all the retrieval
+quality below is built on top of it. FAISS Flat in the tables is operating on the same
+384-dimensional MiniLM vectors, so the comparison is on the index, not the embedder.
+
+## Static retrieval quality
+
+CQADupStack, 100,000 documents, 3,864 judged queries. BitConsensus runs under a scan
+budget of 5,000 documents per query. Mean over seeds 0, 1, 2.
+
+| Index | Corpus scanned | nDCG@10 | Recall@100 | MRR |
 |---|---|---|---|---|
-| FAISS Flat *(exhaustive ceiling)* | 0.522 | 0.829 | 0.519 | 1,536 B |
-| FAISS HNSW (float) | 0.520 | 0.825 | 0.517 | 1,808 B |
-| FAISS HNSW (binary) | 0.515 | 0.820 | 0.513 | 912 B |
-| FAISS IVF | 0.474 | 0.725 | 0.477 | 1,583 B |
-| **BitConsensus** | **0.490 ± 0.001** | **0.768 ± 0.001** | **0.492 ± 0.002** | **825 B** |
+| FAISS Flat (exhaustive ceiling) | 100% | 0.522 | 0.829 | 0.519 |
+| FAISS HNSW (float) | graph traversal | 0.520 | 0.825 | 0.517 |
+| FAISS HNSW (binary) | graph traversal | 0.515 | 0.820 | 0.513 |
+| FAISS IVF, nprobe 16 (library default) | 0.73% | 0.474 | 0.725 | 0.477 |
+| FAISS IVF, nprobe 128 (~5% of corpus) | 5.34% | 0.512 | 0.803 | 0.510 |
+| BitConsensus | 5.14% | 0.490 | 0.768 | 0.492 |
 
-Three things that cost nothing in the table above but are the actual point:
+FAISS Flat is in the table as a reference, not a competitor. It is exhaustive: every query
+is compared against every document in the index, so nothing is pruned and no relevant
+document can be missed for structural reasons. That makes its score the best retrieval
+quality the underlying embedding can produce on this corpus. Wherever Flat itself falls
+short of 1.0, that is the intrinsic difficulty of the domain showing through, not a
+deficiency of the index. Every approximate index below it is spending quality to buy a
+cheaper search, and Flat is what sets the price.
 
-- **Under concept drift**, BitConsensus's gap to exact search on the newest domain is
-  **0.051 nDCG@10**, against **0.154** for a frozen IVF quantizer — without a single global rebuild.
-- **Across a 10× document turnover** (400,000 insert + delete operations), the live-set footprint
-  stays flat at 26 MB with zero dead slots, where tombstoning would reach ~282 MB. One maintenance
-  pass restores a decayed index to parity with a fresh rebuild (0.579 vs 0.578 nDCG@10).
-- **Repairs are local.** Over a twelve-cycle build the maintenance routine re-routed 649 ± 63
-  documents in total, against the 100,000 a single global rebuild would require.
+Two IVF rows, because nprobe is not a scan budget. At its library default IVF reads 0.73%
+of the corpus, so putting that row next to BitConsensus at 5% compares effort, not
+quality. Give IVF the same 5% and it wins - and it already matches 0.490 while reading
+1.41%. On a static corpus at equal scan depth, a well-tuned offline IVF is the better
+index. The argument for BitConsensus is what happens once the corpus stops being static.
 
-## How it works
+## Retrieval quality under concept drift
 
-Documents are embedded with `all-MiniLM-L6-v2`, randomly projected to 5,120 dimensions and
-binarized, then bit-packed into 80 `int64` words — 640 bytes per vector.
+Three CQADupStack subforums streamed in order - android, then english, then gaming -
+insert-only, no rebuilds. The IVF quantizer trains once on android and stays frozen,
+which is the condition being tested. Final checkpoint, 108,520 documents.
 
-Each cluster keeps an **accumulator**: a per-dimension count of how many of its documents carry a
-one there. Two things are read off it:
+| Index | Corpus scanned | android (trained on) | english (unseen) | gaming (unseen) |
+|---|---|---|---|---|
+| FAISS Flat (exact) | 100% | 0.532 | 0.476 | 0.564 |
+| BitConsensus | 4.61% | 0.519 | 0.440 | 0.513 |
+| FAISS IVF, nprobe 16 | 4.83% | 0.516 | 0.364 | 0.409 |
 
-- the **centroid**, by majority vote — *where* the cluster sits;
-- the **signature mask**, by effect size — *what the cluster is about*, marking the dimensions on
-  which its documents agree more strongly than chance would produce.
+At the same ~5% scan depth, the gap to exact search - again the ceiling for this embedding
+- on the newest domain is 0.051 for BitConsensus against 0.154 for the frozen quantizer.
+Look at the android column: on the domain the quantizer was actually trained on, the two
+are level. The separation only shows up on domains it never saw, and it widens with
+arrival order. The frozen IVF can close that gap by scanning harder, but it needs nprobe
+96 to do it - 20.3% of the corpus, about four times the budget.
 
-The routing function (**DCDD**) scores an arriving document against a cluster on the dimensions
-that cluster's mask marks, weighted against plain Hamming distance by how well established the
-mask is — so a young cluster is judged geometrically and a mature one semantically. The same mask
-drives the periodic maintenance cycle, which splits clusters whose signature has degraded, merges
-undersized ones, and re-derives the two-tier hierarchy.
+## Document churn and maintenance
 
-Before any of that exists, the initial cluster boundary is derived with no labels at all by
-**Symmetric Noise Subtraction**, which anchors the unrelated-pair distance distribution
-analytically at D/2 (quasi-orthogonality) and subtracts it from the observed mixture.
+Over 400,000 insertions and deletions, a 10x turnover of the corpus, the live-set
+footprint stays flat at 26 MB with zero dead slots. Tombstoning would have reached around
+282 MB. One maintenance pass brings a decayed index back to parity with a fresh rebuild,
+0.579 against 0.578 nDCG@10.
 
-## Install
+The repairs stay local. Across a twelve-cycle build, maintenance re-routed 649 ± 63
+documents in total. A single global rebuild would have re-placed all 100,000.
 
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python -m scripts.check_env          # ✓/✗ per dependency, then prints the next command
-```
+## Memory
 
-A CUDA GPU is strongly recommended. The maintenance cycle is fully vectorized and runs 53× faster
-on GPU (3.25 s vs 173.66 s); a full 100,000-document build takes ~9.5 minutes on an A40 against
-~1 hour on CPU.
+One advantage of working in binary is that the index stays compact. Documents are stored
+as packed binary hypervectors rather than floating-point vectors, and clusters are tracked
+by relationship rather than by neighbor links, so there is less to keep per document than
+a graph index needs. Resident size of a fully built index at 100,000 documents:
 
-## Reproducing the evaluation
+| Index | Total | Per doc |
+|---|---|---|
+| BitConsensus (live set) | 82.5 MB | 825 B |
+| FAISS Binary HNSW | 91.2 MB | 912 B |
+| BitConsensus (incl. pre-allocated buffer) | 149.9 MB | 1,499 B |
+| FAISS Flat | 153.6 MB | 1,536 B |
+| FAISS IVF | 158.3 MB | 1,583 B |
+| FAISS HNSW (float) | 180.8 MB | 1,808 B |
 
-Fetch a BEIR dataset into `dataset/<name>/` (`corpus.jsonl`, `queries.jsonl`, `qrels/<split>.tsv`),
-encode it once, then run any experiment against it:
+At the same 100,000-document mark, excluding the pre-allocated buffer, BitConsensus is
+9.5% smaller than Binary HNSW, 47.9% smaller than IVF and 54.4% smaller than float HNSW.
+It holds about 94% of float HNSW's retrieval quality on 45.6% of its memory.
 
-```bash
-python -m scripts.encode_corpus dataset/cqadupstack/android --chunk 1500
-python -m scripts.encode_corpus dataset/cqadupstack/android --merge
-```
+77.6% of what it uses is the packed document vectors themselves, which is irreducible and
+scales with the corpus. Everything structural scales with cluster count, not document
+count. The mask matrix currently spends a full byte per dimension and could be bit-packed
+for another 4% off the total.
 
-```bash
-CQA=cqa:dataset/cqadupstack/android,dataset/cqadupstack/english,dataset/cqadupstack/gaming
-python -m scripts.ablation_dcdd_script --arm=dcdd --seed=0 --n=100000 --data=$CQA
-```
+## Speed
 
-Each experiment writes its results to `bench_tmp/`; the `plot_*` scripts turn those into the
-figures. Every run stamps its own provenance (commit, seed, config constants) via
-`scripts/provenance.py`.
+Raw speed is not a contribution here. This is an unoptimized pure-Python research
+prototype, and FAISS - a mature C++ library with SIMD kernels - is far faster at
+everything. These numbers are here to show the architecture is workable and where the
+implementation bottleneck sits, not to compete.
 
-| Experiment | Script |
+| Operation | CPU | GPU | Speedup | Throughput CPU / GPU |
+|---|---|---|---|---|
+| Query | 4.44 ms (P99 5.24) | 1.79 ms (P99 1.92) | 2.5x | 225 / 557 q/s |
+| Document ingestion | 21.33 ms (P99 29.45) | 8.48 ms (P99 10.10) | 2.5x | 47 / 118 docs/s |
+| Maintenance cycle | 173.66 s | 3.25 s | 53x | - |
+| Full 100k build | 59.9 min | 9.5 min | 6.3x | - |
+| Maintenance as share of stream time | 62% | 7% | - | - |
+
+The 53x on maintenance against 2.5x on query and ingestion is the gap worth explaining.
+The maintenance cycle is completely vectorized, so the GPU has something to work with.
+Query and ingestion are measured one document and one query at a time, because that is
+the workload this index is built for - an online stream where items arrive individually,
+not a batch job. Measuring them that way is deliberate, but it also means each one spends
+most of its time in a Python loop rather than in a tensor operation.
+
+In an actual deployment you would batch, and that recovers a good part of it. On GPU, a
+batch of 8 gets 1.59 ms/query and 629 q/s, 48% better than one at a time. Past that the
+returns stop: going from 8 to 128 adds about 5%, because the scan-budget fill step inside
+the retriever is still an unvectorized loop costing a fixed 0.73 ms no matter the batch
+size. Vectorizing that step is the single highest-value optimization left.
+
+So: deployable on CPU at small scale, GPU-amenable above that, batch size 8 as the
+practical default, and the periodic reorganization is the part that benefits most from a
+GPU.
+
+## RAG pipeline
+
+`RAG/` puts the index behind a working hybrid search pipeline over 30,000 AG News
+articles. BitConsensus provides the semantic search and BM25 provides the exact lexical
+search; reciprocal rank fusion merges the two ranked lists, and the top 3 become context
+for a local Gemma 3 through Ollama.
+
+The eval set is 31 hand-labeled questions: 26 answerable, and 5 deliberately not. Keeping
+those apart matters, because refusing to answer something you should have answered is a
+different failure from making something up about a question with no answer in the corpus.
+
+| | |
 |---|---|
-| Static retrieval quality | `e33_redesign_eval_script.py` |
-| Concept drift | `drift_curve_script.py` → `plot_drift_curve.py` |
-| Document churn / deletion | `churn_bitconsensus_script.py` → `plot_churn_curve.py` |
-| Memory footprint | `memory_footprint_script.py` |
-| Latency and throughput | `speed_benchmark_script.py`, `batch_retrieval_speed_script.py` |
-| Maintenance locality | `audit_maintenance_locality.py` → `plot_maintenance_locality.py` |
-| Ablation — signature mask | `ablation_mask_script.py`, `ablation_mask_drift_script.py` |
-| Ablation — DCDD routing | `ablation_dcdd_script.py`, `ablation_dcdd_drift_script.py` |
-| Ablation — ingestion path | `hier_*_script.py`, `ablation_ingestion_router_script.py` |
-| Entry-point bottleneck | `audit_entry_competition.py` |
-| SNS boundary validation | `validate_noise_subtraction_script.py` |
-| FAISS baselines | `faiss_benchmark_script.py`, `churn_faiss_script.py` |
+| Correct refusal on unanswerable questions | 5 / 5 |
+| Hallucination on unanswerable questions | 0 |
+| False refusal on answerable questions | 0 |
+| Recall@3 | 0.833 |
+
+Recorded runs under `RAG/cached_response/` and `RAG/bitconsensus/AG_news/` sweep the
+instruction wording, the number of context blocks, and semantic-only against hybrid
+retrieval. At 31 questions those runs can't separate the retrieval configurations from
+each other, and the earlier ones predate config logging, so no comparative claim is drawn
+from them.
+
+## Limitations, and what would fix them
+
+**Ingestion latency scaling.** Routing a new document compares it against every base
+centroid, so latency grows as the structure does - the last 10% of documents ingest at
+1.22x the latency of the first 10%. Two fixes work together: micro-batching to amortize
+GPU launch overhead per routing trip, and pruning the ingestion path so it doesn't walk
+every centroid. Pruning is only safe while the hierarchy is current, which needs the
+adaptive trigger below.
+
+**Entry point crowding.** The retriever opens the three clusters nearest the query. As
+super-less clusters accumulate they compete for those three slots and can push the
+supercluster holding the relevant documents off the list. An adaptive trigger that
+re-derives the hierarchy as soon as a super-less cluster appears folds them back in and
+removes the crowding.
+
+**Quality dips between maintenance passes.** Quality is only guaranteed at
+post-maintenance checkpoints. Over the churn stream, nDCG@10 measured just before each
+cycle swings between 0.281 and 0.580, while every post-maintenance reading comes back to
+0.59-0.61 with no downward trend. Same cause, same fix: it's the super-less clusters
+accumulating since the last cycle, and the adaptive trigger handles it.
+
+That one trigger fixes all three. Its cost scales with structure size and with how often
+the workload spawns super-less clusters, which varies a lot - the churn stream produced
+seventeen outstanding after only four thousand insertions, while the drift stream spawned
+0.43 per thousand documents. So the threshold has to be tunable, not a constant.
+
+**Secondary assignment global recomputation.** Secondary assignment rescores every live
+document against every base centroid, and it's 77% of a cycle's time - growing from 1.35 s
+at 45,000 documents to 4.20 s at 100,000, which is 3.11x the cost for 2.22x the corpus.
+Only 22.8% of centroids actually move during a steady-state window, so scoping the
+recompute to documents in displaced clusters would skip most of the work. Caching the
+packed centroid matrix between cycles costs 0.64 MB at this scale. The risk is stale or
+missing secondaries, which would show up as a rise in self-miss.
+
+**One dataset family, one scale.** Everything here runs on three CQADupStack subforums,
+so it characterizes community question-answering and not much else. Specialized corpora -
+medical, code - have different pairwise distance distributions, which would change the
+derived constants and the mask density. And at a corpus scale of 10^5, scalability claims
+are unverified. More BEIR collections would address both at once: MS MARCO extends scale
+by two orders of magnitude, while TREC-COVID, FiQA and ArguAna vary vocabulary density
+and topical separation.
+
+**It's a research prototype.** Pure Python, so the latencies above are a property of this
+implementation, not the architecture. The reported memory is also a conservative upper
+bound - peak allocation during supercluster derivation and secondary reassignment runs
+several times the resident footprint. Capping intermediate allocations would bound that,
+and bit-packing the mask matrix would shrink that component eightfold. Neither needs an
+architectural change.
 
 ## Layout
 
-```
-src/            the index itself — encoder, manager, clusters, and the
-                routing / maintenance / retrieval routines
-tools/          checkpoint save-load and a structure inspector
-scripts/        the experiments behind the reported results, plus the
-                shared evaluation harness (eval_common.py)
-tests/          unit tests for bit operations and checkpoint round-trips
-```
+    src/                the index: encoder, manager, clusters, routing, maintenance, retrieval
+    scripts/            the experiments behind every number above
+    scripts/ablations/  per-mechanism ablations from the dissertation
+    RAG/                hybrid search, prompt augmentation, generation, eval harness
+    tools/              checkpoint and state inspection
+    tests/              bit operations and checkpoint round-trip
 
-## Status
+Everything under `src/` is written by hand - the encoder, the cluster structures, the
+health telemetry, the DCDD routing function, the maintenance cycle, the retriever and the
+deletion path. No generated code and no implementation lifted from elsewhere. The design
+and every line of it are mine.
 
-A single-node, in-memory research prototype in Python — not a production retrieval service. Two
-known limitations, both characterized in the evaluation rather than hidden:
+## Running it
 
-- **Ingestion scales with cluster count.** Routing compares every arriving document against every
-  base centroid, so per-document latency rises 1.22× over a build. This is deliberate: pruning the
-  ingestion path is only safe while the hierarchy is current, and an out-of-date hierarchy
-  misplaces documents in a way that compounds.
-- **Retrieval quality oscillates between maintenance passes.** Clusters spawned mid-window are not
-  yet folded into the hierarchy and compete for the K=3 entry slots. Quality is restored at every
-  maintenance pass, with no prolonged downward trend.
+    pip install -r requirements.txt
+    python -m scripts.check_env
 
-## Citation
+For the RAG pipeline you need Ollama with gemma3 pulled, plus the AG News corpus:
 
-```bibtex
-@mastersthesis{tunwittaya2026bitconsensus,
-  title  = {BitConsensus: Semantic Governed Incremental Hyperdimensional Index for Online RAG},
-  author = {Tunwittaya, Rattanon},
-  school = {Sirindhorn International Institute of Technology, Thammasat University},
-  year   = {2026}
-}
-```
+    python dataset/AG_news/ag_news_fetch.py
+    python -m RAG.pipeline.hybrid_search_pipeline
 
-## License
+The index builds on first run and caches to RAG/bitconsensus/manager/. Budget a few
+minutes for 30,000 documents.
 
-MIT — see [LICENSE](LICENSE).
+---
+
+The claim underneath all of this is that retrieval quality in a partition-based index
+depends mostly on where documents get put, not on how cleverly you search afterward - and
+that placement can be kept correct without ever rebuilding globally. The observation that
+made it measurable doesn't depend on this particular architecture: placement effects are
+invisible in a static snapshot taken after a maintenance pass, and only show up inside
+the ingestion window. A streaming index measured at rest won't tell you what it does
+under load.

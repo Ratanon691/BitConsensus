@@ -18,8 +18,8 @@ The DCDD arm is the eff arm of the mask drift ablation -- proposed mask, propose
 and stream -- so nothing needed to be re-run for it.
 
 usage:
-  python -m scripts.plot_dcdd_drift
-  python -m scripts.plot_dcdd_drift --seed=1 --out=dcdd_drift_s1
+  python -m scripts.ablations.plot_dcdd_drift
+  python -m scripts.ablations.plot_dcdd_drift --seed=1 --out=dcdd_drift_s1
 """
 import json
 import os

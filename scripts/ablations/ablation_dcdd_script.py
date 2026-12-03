@@ -22,9 +22,9 @@ and retriever. `norm_mask_dist_cal`, which MH_split uses to partition a cluster'
 anchors, is deliberately left alone -- that is a split mechanism, not a routing function.
 
 usage:
-  python -m scripts.ablation_dcdd_script --arm=dcdd --seed=0 --n=100000 \
+  python -m scripts.ablations.ablation_dcdd_script --arm=dcdd --seed=0 --n=100000 \
      --data=cqa:dataset/cqadupstack/android,dataset/cqadupstack/english,dataset/cqadupstack/gaming
-  python -m scripts.ablation_dcdd_script --arm=geometric --seed=0 --n=100000 --data=cqa:...
+  python -m scripts.ablations.ablation_dcdd_script --arm=geometric --seed=0 --n=100000 --data=cqa:...
 run both arms at seeds 0, 1 and 2; the table reports the mean.
 """
 import sys

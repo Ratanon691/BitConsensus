@@ -23,9 +23,9 @@ src/ is NEVER modified. The ablation arm rebinds `live_ingestion.doc_routing`, w
 `orphan_reassignment` calls during a maintenance cycle, so re-routed orphans follow the same rule.
 
 usage:
-  python -m scripts.ablation_ingestion_router_script --arm=hierarchical --seed=0 --n=100000 \
+  python -m scripts.ablations.ablation_ingestion_router_script --arm=hierarchical --seed=0 --n=100000 \
      --data=cqa:dataset/cqadupstack/android,dataset/cqadupstack/english,dataset/cqadupstack/gaming
-  python -m scripts.ablation_ingestion_router_script --arm=hierarchical --seed=0 --t=1 --data=cqa:...
+  python -m scripts.ablations.ablation_ingestion_router_script --arm=hierarchical --seed=0 --t=1 --data=cqa:...
 run t = 2 and t = 1 at seeds 0, 1 and 2; the proposed design is the `dcdd` arm of the DCDD ablation.
 
 The global arm is identical to the `dcdd` arm of ablation_dcdd_script (same build path, same

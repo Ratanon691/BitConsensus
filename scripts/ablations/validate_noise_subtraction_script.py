@@ -28,10 +28,10 @@ unlabelled random sample, passed to the same `symmetry_noise_subtraction` the en
 is rebuilt and no index is constructed.
 
 usage:
-  python -m scripts.validate_noise_subtraction_script \
+  python -m scripts.ablations.validate_noise_subtraction_script \
       --data=cqa:dataset/cqadupstack/android,dataset/cqadupstack/english,dataset/cqadupstack/gaming
-  python -m scripts.validate_noise_subtraction_script --data=scifact --sample=2000
-  python -m scripts.validate_noise_subtraction_script --pairs=200000 --seed=1
+  python -m scripts.ablations.validate_noise_subtraction_script --data=scifact --sample=2000
+  python -m scripts.ablations.validate_noise_subtraction_script --pairs=200000 --seed=1
 """
 import json
 import random

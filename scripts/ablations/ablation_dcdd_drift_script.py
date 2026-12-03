@@ -44,9 +44,9 @@ to partition a cluster's documents between two anchors, is deliberately left alo
 mechanism, not a routing function.
 
 usage:
-  python -m scripts.ablation_dcdd_drift_script --arm=dcdd --seed=0
-  python -m scripts.ablation_dcdd_drift_script --arm=geometric --seed=0
-  python -m scripts.ablation_dcdd_drift_script --arm=dcdd --pseudo --sample=400   # local smoke test
+  python -m scripts.ablations.ablation_dcdd_drift_script --arm=dcdd --seed=0
+  python -m scripts.ablations.ablation_dcdd_drift_script --arm=geometric --seed=0
+  python -m scripts.ablations.ablation_dcdd_drift_script --arm=dcdd --pseudo --sample=400   # local smoke test
 """
 import json
 import os

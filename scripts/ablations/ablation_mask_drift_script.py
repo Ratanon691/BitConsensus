@@ -30,10 +30,10 @@ domains -- whose clusters are already large -- hold up.
 src/ is NEVER modified; the legacy arm is the same script-side rebind used by ablation_mask_script.
 
 usage:
-  python -m scripts.ablation_mask_drift_script --arm=eff --seed=0
-  python -m scripts.ablation_mask_drift_script --arm=nbc --seed=0
-  python -m scripts.ablation_mask_drift_script --arm=eff --seed=0 --sample 2000   # faster, smaller
-  python -m scripts.ablation_mask_drift_script --arm=eff --pseudo --sample=400    # local smoke test
+  python -m scripts.ablations.ablation_mask_drift_script --arm=eff --seed=0
+  python -m scripts.ablations.ablation_mask_drift_script --arm=nbc --seed=0
+  python -m scripts.ablations.ablation_mask_drift_script --arm=eff --seed=0 --sample 2000   # faster, smaller
+  python -m scripts.ablations.ablation_mask_drift_script --arm=eff --pseudo --sample=400    # local smoke test
 """
 import json
 import os

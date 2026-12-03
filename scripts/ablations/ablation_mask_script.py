@@ -34,11 +34,11 @@ Beyond the end-state metrics the script reports two things about how the structu
     cluster growth so the attractor can run uncorrected. Not the operating point; label it as such.
 
 usage:
-  python -m scripts.ablation_mask_script --arm=eff --seed=0 --n=100000 \
+  python -m scripts.ablations.ablation_mask_script --arm=eff --seed=0 --n=100000 \
      --data=cqa:dataset/cqadupstack/android,dataset/cqadupstack/english,dataset/cqadupstack/gaming
-  python -m scripts.ablation_mask_script --arm=nbc --seed=0 --n=100000 --data=cqa:...
-  python -m scripts.ablation_mask_script --arm=nbc --seed=0 --n=40000 --data=quora     # other corpora
-  python -m scripts.ablation_mask_script --arm=nbc --seed=0 --n=100000 --data=cqa:... --disable-split
+  python -m scripts.ablations.ablation_mask_script --arm=nbc --seed=0 --n=100000 --data=cqa:...
+  python -m scripts.ablations.ablation_mask_script --arm=nbc --seed=0 --n=40000 --data=quora     # other corpora
+  python -m scripts.ablations.ablation_mask_script --arm=nbc --seed=0 --n=100000 --data=cqa:... --disable-split
 run both arms at each of seeds 0, 1, 2; the table reports the mean.
 """
 import sys

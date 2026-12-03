@@ -7,8 +7,8 @@ around D/2. This crops to the occupied range and bins it, so the whole figure's 
 in a screenful that can be copied out and rendered elsewhere.
 
 usage:
-  python -m scripts.dump_noise_subtraction_csv
-  python -m scripts.dump_noise_subtraction_csv --in=noise_subtraction_validation.json --bins=80
+  python -m scripts.ablations.dump_noise_subtraction_csv
+  python -m scripts.ablations.dump_noise_subtraction_csv --in=noise_subtraction_validation.json --bins=80
 """
 import json
 import os
@@ -24,7 +24,7 @@ def get_arg(flag, default=None):
 source = get_arg("--in", "noise_subtraction_validation.json")
 bin_count = int(get_arg("--bins", str(DEFAULT_BINS)))
 if not os.path.exists(source):
-    raise SystemExit(f"missing {source} -- run scripts.validate_noise_subtraction_script first")
+    raise SystemExit(f"missing {source} -- run scripts.ablations.validate_noise_subtraction_script first")
 
 report = json.load(open(source))
 dimensions = report["config"]["D"]

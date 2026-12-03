@@ -12,8 +12,8 @@ Three stacked panels against stream position, both arms, mean over the seeds wit
 Domain boundaries are marked, since the whole effect is anchored to them.
 
 usage (run it where the result files are):
-  python -m scripts.plot_mask_drift                 # budget 5000, seeds 0 1 2
-  python -m scripts.plot_mask_drift --budget=1000 --seeds=0,1
+  python -m scripts.ablations.plot_mask_drift                 # budget 5000, seeds 0 1 2
+  python -m scripts.ablations.plot_mask_drift --budget=1000 --seeds=0,1
 """
 import json
 import os
