@@ -77,6 +77,43 @@ REFERENCE_COUNT_TOLERANCE = 0.10            # accept 90k-110k as "the reported r
 
 
 # ---------------------------------------------------------------- stage 1: torch process
+def encode_dense_only(directory, chunk_size=256):
+    """Encode one BEIR directory to dense_corpus.pt / dense_queries.pt and nothing else.
+
+    scripts/encode_corpus.py is the general encoder, but it also projects to 5,120
+    dimensions and bit-packs -- work this experiment never uses, since IVF runs on the
+    384-d vectors. Skipping it roughly halves peak memory, which is what lets this run on
+    a laptop that trips encode_corpus.py's 2.5 GB reclaimable-RAM guard. Chunked so only
+    `chunk_size` documents are ever in flight, and cached so it happens once per corpus.
+    """
+    os.environ["HF_HUB_OFFLINE"] = "1"          # the model is cached; never stall on network
+    import torch
+    from sentence_transformers import SentenceTransformer
+    from scripts.beir_data import load_beir
+    from src.config import device, model as model_name
+
+    print(f"encoding {directory} (dense only, chunk {chunk_size}) ...", flush=True)
+    corpus_ids, corpus_texts, judged_query_ids, query_texts, _ = load_beir(directory)
+    encoder = SentenceTransformer(model_name, device=str(device))
+
+    for texts, output_name, label in ((corpus_texts, "dense_corpus", "documents"),
+                                      (query_texts, "dense_queries", "queries")):
+        chunks = []
+        for start in range(0, len(texts), chunk_size):
+            chunks.append(encoder.encode(texts[start:start + chunk_size],
+                                         convert_to_tensor=True,
+                                         show_progress_bar=False).cpu())
+            if start % (chunk_size * 40) == 0:
+                print(f"  {label}: {min(start + chunk_size, len(texts)):,}/{len(texts):,}", flush=True)
+        torch.save(torch.cat(chunks), f"{directory}/{output_name}.pt")
+        del chunks
+        print(f"  wrote {directory}/{output_name}.pt", flush=True)
+
+    # record the order these tensors were written in, as encode_corpus.py does
+    json.dump({"corpus_ids": corpus_ids, "query_ids": judged_query_ids},
+              open(f"{directory}/sample_ids.json", "w"))
+
+
 def stage_export(data_spec, document_limit):
     """Dense twin of eval_common.load_corpus_and_queries: same corpus order, same judged
     queries, same prefixed document ids, exported as .npy so the faiss stage needs no torch.
@@ -97,12 +134,9 @@ def stage_export(data_spec, document_limit):
         raise SystemExit(f"unknown --data={data_spec} (use cqa:dir1,dir2,... or a single dataset dir)")
 
     for directory in directories:
-        for required_file in ("dense_corpus.pt", "dense_queries.pt"):
-            if not os.path.exists(f"{directory}/{required_file}"):
-                raise SystemExit(
-                    f"missing {directory}/{required_file} — encode this corpus first:\n"
-                    f"    python -m scripts.encode_corpus {directory} --chunk 1500\n"
-                    f"    python -m scripts.encode_corpus {directory} --merge")
+        if not (os.path.exists(f"{directory}/dense_corpus.pt")
+                and os.path.exists(f"{directory}/dense_queries.pt")):
+            encode_dense_only(directory)
 
     corpus_parts, query_parts = [], []
     position_to_document_id, query_ids, qrels = [], [], {}
