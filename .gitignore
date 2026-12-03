@@ -12,13 +12,27 @@ venv/
 .claude/
 
 # --- Datasets (fetched, never committed) ---
-dataset/*/
+# Bare "*" rather than "*/" so symlinked corpora are caught too.
+dataset/*
 !dataset/.gitkeep
+
+# AG News is the exception: keep the fetch script and the hand-labeled evaluation
+# set, since the RAG evaluation cannot be reproduced without them. The 8 MB corpus
+# itself is refetchable with ag_news_fetch.py.
+!dataset/AG_news/
+dataset/AG_news/*
+!dataset/AG_news/ag_news_fetch.py
+!dataset/AG_news/eval_set.jsonl
 
 # --- Encoded corpora and checkpoints ---
 *.pt
 *.npy
 enc_shards/
+
+# Saved Manager objects written by RAG/bitconsensus/bc_function.py. These are
+# extensionless, so *.pt does not catch them, and they are 69 MB each. They are
+# rebuilt from the corpus on first run.
+**/manager/
 
 # --- Experiment output ---
 bench_tmp/
