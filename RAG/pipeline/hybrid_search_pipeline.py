@@ -93,7 +93,7 @@ for i, _ in enumerate(original_question):
 
 avg_recall_score = sum(norm_recall_score_list) / len(norm_recall_score_list)
 
-print(f'correct refusal: {correct_refusal} out of 5')
+print(f'correct refusal: {correct_refusal} out of 50')
 print(f'answered: {answered}')
 print(f'false refusal: {false_refusal}')
 print(f'hallucinated: {hallucination_count}')
@@ -104,7 +104,7 @@ print(f'hit counter: {hit_counter}')
 with open(cached_response_path, 'w') as r:
     metrics_obj = {
         'Metrics':{
-            'Correct refusal': f'{correct_refusal} out of 5',
+            'Correct refusal': f'{correct_refusal} out of 50',
             'Answer': f'{answered}',
             'False refusal': f'{false_refusal}',
             'Hallucinated': f'{hallucination_count}',
