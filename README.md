@@ -33,6 +33,25 @@ well established it is, and falls back on plain Hamming distance when it isn't
 trustworthy yet. A maintenance pass then runs periodically to repair whatever the
 signature says has gone bad - locally, touching only the clusters that need it.
 
+## Try it yourself
+
+Ask your own questions over 30,000 AG News articles through the hybrid RAG pipeline. It
+runs on a laptop, CPU only. You need Python and [Ollama](https://ollama.com).
+
+    ollama pull gemma3
+    pip install -r requirements.txt
+    python dataset/AG_news/ag_news_fetch.py
+    mkdir -p RAG/bitconsensus/manager
+    python -m RAG.pipeline.ask_hybrid_search
+
+The first run builds the index and saves it, which takes a few minutes; later runs load it
+in seconds. Type a question at the prompt and you get an answer plus the three source
+articles it came from, or a refusal if the articles don't contain the answer. Type `bye`
+to quit. The corpus is news from around 2004, so ask about that era.
+
+To run it on your own documents, or with a different LLM or encoder, see the comments at
+the top of `RAG/pipeline/ask_hybrid_search.py`.
+
 ## Hardware
 
 Every index evaluation at 100,000 documents ran on an A40, both the GPU and the CPU arms,
@@ -272,10 +291,13 @@ and every line of it are mine.
     pip install -r requirements.txt
     python -m scripts.check_env
 
-For the RAG pipeline you need Ollama with gemma3 pulled, plus the AG News corpus:
+To ask questions interactively, see [Try it yourself](#try-it-yourself). To rerun the RAG
+evaluation over the full question set, you need Ollama with gemma3 pulled, plus the AG
+News corpus:
 
     python dataset/AG_news/ag_news_fetch.py
-    python -m RAG.pipeline.hybrid_search_pipeline
+    mkdir -p RAG/bitconsensus/manager
+    python -m RAG.pipeline.hybrid_search_pipeline_eval
 
 The index builds on first run and caches to RAG/bitconsensus/manager/. Budget a few
 minutes for 30,000 documents.
