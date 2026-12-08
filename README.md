@@ -206,22 +206,38 @@ articles. BitConsensus provides the semantic search and BM25 provides the exact 
 search; reciprocal rank fusion merges the two ranked lists, and the top 3 become context
 for a local Gemma 3 through Ollama.
 
-The eval set is 31 hand-labeled questions: 26 answerable, and 5 deliberately not. Keeping
-those apart matters, because refusing to answer something you should have answered is a
-different failure from making something up about a question with no answer in the corpus.
+The eval set (`dataset/AG_news/eval_set.jsonl`) is 200 questions: 150 answerable, and 50
+deliberately not. Keeping those apart matters, because refusing to answer something you
+should have answered is a different failure from making something up about a question
+with no answer in the corpus. The first 31 questions were written by hand; the other 169
+were generated with AI assistance, and every one was checked against the corpus - each
+answerable question lists only the articles that actually state its answer, and each
+unanswerable one was keyword-searched to confirm no article answers it. The unanswerable
+set mixes events after the corpus period, general how-to questions, and near misses where
+the corpus covers a closely related story but not the answer.
 
 | | |
 |---|---|
-| Correct refusal on unanswerable questions | 5 / 5 |
-| Hallucination on unanswerable questions | 0 |
-| False refusal on answerable questions | 0 |
-| Recall@3 | 0.833 |
+| Relevant article retrieved in the top 3 (answerable) | 143 / 150 (95%) |
+| Relevant article ranked first | 123 / 150 (82%) |
+| Recall@3 | 0.809 |
+| Correct refusal on unanswerable questions | 47 / 50 (94%) |
+| False refusal on answerable questions | 4 / 150 |
+| No refusal on unanswerable questions | 3 / 50 |
 
-Recorded runs under `RAG/cached_response/` and `RAG/bitconsensus/AG_news/` sweep the
-instruction wording, the number of context blocks, and semantic-only against hybrid
-retrieval. At 31 questions those runs can't separate the retrieval configurations from
-each other, and the earlier ones predate config logging, so no comparative claim is drawn
-from them.
+All four false refusals happened on questions where retrieval missed, so with no relevant
+article in the context, refusing was the right call. Of the three unanswerable questions
+that weren't refused, one is a real hallucination: asked about the 2007 World Series, the
+model retrieved the 2004 Red Sox sweep and relabeled it 2007. The other two invented
+nothing but answered in their own words instead of the refusal sentence. Whether the
+answers to answerable questions are correct isn't scored yet; the numbers above measure
+retrieval and refusal behavior only. The full run, with every question, response and
+source list, is in `RAG/cached_response/hybrid_search_0.2_warm_up_response.jsonl`.
+
+Earlier recorded runs under `RAG/bitconsensus/AG_news/` sweep the instruction wording, the
+number of context blocks, and semantic-only against hybrid retrieval. They were run on the
+original 31 questions, which can't separate the retrieval configurations from each other,
+and the earlier ones predate config logging, so no comparative claim is drawn from them.
 
 ## Limitations, and what would fix them
 
