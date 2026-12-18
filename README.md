@@ -57,15 +57,12 @@ the top of `RAG/pipeline/ask_hybrid_search.py`.
 Every index evaluation at 100,000 documents ran on an A40, both the GPU and the CPU arms,
 because a corpus that size is beyond what a laptop can build in reasonable time.
 
-The RAG pipeline is the exception, and it makes the point better than any table here: the
-whole thing runs on a MacBook Air M1 with 8 GB of RAM, CPU only. Index build over 30,000
-documents, BM25, and a local Gemma 3 through Ollama all fit inside that envelope.
+The RAG pipeline is the exception: index build over 30,000 documents, BM25, and a local
+Gemma 3 through Ollama all run on a MacBook Air M1 with 8 GB of RAM, CPU only.
 
-Both models are off the shelf and unmodified. Gemma 3 is pulled through Ollama and run as
-distributed, with no fine-tuning, no quantization beyond what ships with it, and no
-adapters; the only thing shaping its behavior is the prompt. MiniLM is likewise used as
-published, with no retraining for this corpus. Nothing in the retrieval quality or the
-refusal behavior below comes from a model that was tuned to make this work.
+Both models are off the shelf. Gemma 3 runs as Ollama distributes it and MiniLM as
+published, with no fine-tuning, no adapters and no retraining for this corpus; the only
+thing shaping Gemma's behavior is the prompt.
 
 ## Encoding
 
@@ -73,15 +70,13 @@ Documents go through `all-MiniLM-L6-v2` - a small six-layer sentence transformer
 dimensions - then through a fixed random projection to 5,120 dimensions, then get
 thresholded at zero and packed 64 bits to an int64.
 
-That is where the compactness comes from, and it is worth seeing the arithmetic. The
-MiniLM output on its own is 384 floats, which is 1,536 bytes per document - exactly what
-FAISS Flat stores. After projection and binarization the same document is 5,120 bits, or
-640 bytes. Thirteen times the dimensions at 42% of the size, because each one costs a bit
-instead of four bytes.
+That is where the compactness comes from. The MiniLM output on its own is 384 floats,
+which is 1,536 bytes per document - exactly what FAISS Flat stores. After projection and
+binarization the same document is 5,120 bits, or 640 bytes. Thirteen times the dimensions
+at 42% of the size, because each one costs a bit instead of four bytes.
 
-The other half of the point is the model. No heavy embedding model is needed to make this
-work: MiniLM is about 90 MB and runs comfortably on laptop CPU, and all the retrieval
-quality below is built on top of it. FAISS Flat in the tables is operating on the same
+MiniLM is about 90 MB and runs comfortably on a laptop CPU, and all the retrieval quality
+below is built on top of it. FAISS Flat in the tables is operating on the same
 384-dimensional MiniLM vectors, so the comparison is on the index, not the embedder.
 
 ## Static retrieval quality
@@ -98,13 +93,10 @@ budget of 5,000 documents per query. Mean over seeds 0, 1, 2.
 | FAISS IVF, nprobe 128 (~5% of corpus) | 5.34% | 0.512 | 0.803 | 0.510 |
 | BitConsensus | 5.14% | 0.490 | 0.768 | 0.492 |
 
-FAISS Flat is in the table as a reference, not a competitor. It is exhaustive: every query
-is compared against every document in the index, so nothing is pruned and no relevant
-document can be missed for structural reasons. That makes its score the best retrieval
-quality the underlying embedding can produce on this corpus. Wherever Flat itself falls
-short of 1.0, that is the intrinsic difficulty of the domain showing through, not a
-deficiency of the index. Every approximate index below it is spending quality to buy a
-cheaper search, and Flat is what sets the price.
+FAISS Flat is in the table as a reference, not a competitor. It compares every query
+against every document, so nothing is pruned, and its score is the best retrieval quality
+this embedding can produce on the corpus - in this table and in the drift table below. Every
+approximate index is spending quality to buy a cheaper search, and Flat sets the price.
 
 Two IVF rows, because nprobe is not a scan budget. At its library default IVF reads 0.73%
 of the corpus, so putting that row next to BitConsensus at 5% compares effort, not
@@ -125,12 +117,11 @@ which is the condition being tested. Final checkpoint, 108,520 documents.
 | FAISS IVF, nprobe 16 | 4.83% | 0.516 | 0.364 | 0.409 |
 
 At the same ~5% scan depth, the gap to exact search on the newest domain is 0.051 for
-BitConsensus against 0.154 for the frozen quantizer. Exact search is again the ceiling for
-this embedding, so that gap is what each index gives up against the best the embedding can
-do. Look at the android column: on the domain the quantizer was actually trained on, the
-two are level. The separation only shows up on domains it never saw, and it widens with
-arrival order. The frozen IVF can close that gap by scanning harder, but it needs nprobe
-96 to do it - 20.3% of the corpus, about four times the budget.
+BitConsensus against 0.154 for the frozen quantizer. Look at the android column: on the
+domain the quantizer was actually trained on, the two are level. The separation only shows
+up on domains it never saw, and it widens with arrival order. The frozen IVF can close that
+gap by scanning harder, but it needs nprobe 96 to do it - 20.3% of the corpus, about four
+times the budget.
 
 ## Document churn and maintenance
 
@@ -164,8 +155,7 @@ It holds about 94% of float HNSW's retrieval quality on 45.6% of its memory.
 
 77.6% of what it uses is the packed document vectors themselves, which is irreducible and
 scales with the corpus. Everything structural scales with cluster count, not document
-count. The mask matrix currently spends a full byte per dimension and could be bit-packed
-for another 4% off the total.
+count.
 
 ## Speed
 
@@ -234,10 +224,52 @@ answers to answerable questions are correct isn't scored yet; the numbers above 
 retrieval and refusal behavior only. The full run, with every question, response and
 source list, is in `RAG/cached_response/hybrid_search_0.2_warm_up_response.jsonl`.
 
-Earlier recorded runs under `RAG/bitconsensus/AG_news/` sweep the instruction wording, the
-number of context blocks, and semantic-only against hybrid retrieval. They were run on the
-original 31 questions, which can't separate the retrieval configurations from each other,
-and the earlier ones predate config logging, so no comparative claim is drawn from them.
+Earlier runs under `RAG/bitconsensus/AG_news/` used the original 31 questions, which can't
+separate retrieval configurations from each other, so no comparison is drawn from them.
+
+## API
+
+`api/` wraps the same pipeline in a FastAPI service, so the index can be searched, queried
+and changed over HTTP while it runs. Documents are added and deleted live through the
+index's own ingestion and deletion paths, with no index rebuild. After the first four
+commands in [Try it yourself](#try-it-yourself):
+
+    mkdir -p api/manager api/corpus
+    uvicorn api.main:app
+
+Then open http://127.0.0.1:8000/docs to try every endpoint from the browser. If the index
+isn't built yet, the first start builds it.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/ask?question=...` | hybrid search, then an answer generated from the top 3 articles |
+| GET | `/bc_search?question=...` | the same, with BitConsensus semantic search only |
+| GET | `/exact_search?question=...` | the same, with BM25 only |
+| GET | `/doc/{id}` | the text of one document |
+| GET | `/index_size` | the number of live documents |
+| POST | `/ingest` | add a document, body `{"title": "...", "description": "..."}`; returns its id |
+| DELETE | `/doc/{id}` | delete a document |
+
+Each search endpoint returns the answer with its ranked source articles, so the three
+retrieval methods can be compared on the same question. The model, prompt and candidate
+counts are set in `api/config.py`.
+
+Changes are saved on a clean shutdown (Ctrl+C): the index and the full document list go to
+`api/manager/` and `api/corpus/`, and the next start loads them instead of the original
+corpus, which is never modified. On startup the server checks that the saved index and
+document list agree - same length, same deleted ids - and refuses to start if they don't.
+Delete the two saved files to go back to the original corpus.
+
+Things to know:
+
+- Deleted ids are reused, so an id identifies a document only until it's deleted.
+- All state lives in memory in one process, so run a single worker. A lock makes searches,
+  ingestion and deletion take turns; answer generation runs outside it, on a copy of the
+  retrieved articles.
+- Every ingest and delete rebuilds the BM25 index from scratch, which is quick at 30,000
+  documents but grows with the corpus.
+- If the process is killed instead of shut down, changes since the last start are lost.
+- There's no authentication; it's meant to run locally.
 
 ## Limitations, and what would fix them
 
@@ -281,12 +313,11 @@ are unverified. More BEIR collections would address both at once: MS MARCO exten
 by two orders of magnitude, while TREC-COVID, FiQA and ArguAna vary vocabulary density
 and topical separation.
 
-**It's a research prototype.** Pure Python, so the latencies above are a property of this
-implementation, not the architecture. The reported memory is also a conservative upper
-bound - peak allocation during supercluster derivation and secondary reassignment runs
-several times the resident footprint. Capping intermediate allocations would bound that,
-and bit-packing the mask matrix would shrink that component eightfold. Neither needs an
-architectural change.
+**Memory is a conservative upper bound.** Peak allocation during supercluster derivation
+and secondary reassignment runs several times the resident footprint. Capping intermediate
+allocations would bound that, and bit-packing the mask matrix, which currently spends a
+full byte per dimension, would shrink that component eightfold for about 4% off the total.
+Neither needs an architectural change.
 
 ## Layout
 
@@ -294,6 +325,7 @@ architectural change.
     scripts/            the experiments behind every number above
     scripts/ablations/  per-mechanism ablations from the dissertation
     RAG/                hybrid search, prompt augmentation, generation, eval harness
+    api/                FastAPI service: search, answers, live ingestion and deletion
     tools/              checkpoint and state inspection
     tests/              bit operations and checkpoint round-trip
 
@@ -307,16 +339,10 @@ and every line of it are mine.
     pip install -r requirements.txt
     python -m scripts.check_env
 
-To ask questions interactively, see [Try it yourself](#try-it-yourself). To rerun the RAG
-evaluation over the full question set, you need Ollama with gemma3 pulled, plus the AG
-News corpus:
+To rerun the RAG evaluation over the full question set, run the first four commands in
+[Try it yourself](#try-it-yourself), then:
 
-    python dataset/AG_news/ag_news_fetch.py
-    mkdir -p RAG/bitconsensus/manager
     python -m RAG.pipeline.hybrid_search_pipeline_eval
-
-The index builds on first run and caches to RAG/bitconsensus/manager/. Budget a few
-minutes for 30,000 documents.
 
 ---
 
