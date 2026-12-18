@@ -55,3 +55,6 @@ draft/
 slides/
 *.docx
 *.pages
+
+# --- API corpus ---
+/api/corpus

@@ -1,8 +1,10 @@
 annotated-doc==0.0.4
+annotated-types==0.8.0
 anyio==4.14.1
 certifi==2026.6.17
 click==8.4.2
 faiss-cpu==1.14.3
+fastapi==0.168.0
 filelock==3.29.4
 fsspec==2026.6.0
 h11==0.16.0
@@ -22,8 +24,11 @@ narwhals==2.22.1
 networkx==3.6.1
 numpy==2.5.0
 ollama==0.6.3
+opentelemetry-api==1.46.1
 packaging==26.2
 pluggy==1.6.0
+pydantic==2.14.3
+pydantic_core==2.50.4
 Pygments==2.20.0
 pytest==9.1.1
 pytrec_eval==0.5
@@ -37,6 +42,7 @@ scipy==1.18.0
 sentence-transformers==5.6.0
 setuptools==81.0.0
 shellingham==1.5.4
+starlette==1.10.0
 sympy==1.14.0
 threadpoolctl==3.6.0
 tokenizers==0.22.2
@@ -44,4 +50,6 @@ torch==2.12.1
 tqdm==4.68.3
 transformers==5.12.1
 typer==0.25.1
-typing_extensions==4.15.0
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+uvicorn==0.56.0
