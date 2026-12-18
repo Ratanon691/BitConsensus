@@ -128,40 +128,28 @@ def hierarchical_doc_routing(manager: Manager, packed_doc_vec: torch.Tensor, doc
         for secondary_idx in secondary_idxs.tolist():
             manager.base_cluster_list[secondary_idx].secondary_doc_ids_list.append(doc_id)
 
-
-# def live_ingestion(manager: Manager, packed_doc_matrix: torch.Tensor):
-#     for packed_doc_vec in packed_doc_matrix:
-#         if manager.free_doc_idx:
-#             doc_id = manager.free_doc_idx.pop()
-#             manager.global_packed_doc_matrix[doc_id] = packed_doc_vec
-#         else:
-#             manager.resize_buffer()
-#             manager.global_packed_doc_matrix[manager.global_doc_count] = packed_doc_vec
-#             doc_id = manager.global_doc_count
-#             manager.global_doc_count += 1
-#         exhaustive_doc_routing(manager, packed_doc_vec, doc_id)
-#         manager.doc_insertion += 1
-#         if manager.doc_insertion >= epoch_threshold:
-#             maintenance_cycle(manager)
-#             secondary_reassignment(manager)
-#             manager.doc_insertion = 0
-
 def live_ingestion(manager: Manager, packed_doc_matrix: torch.Tensor):
+    ingested_doc_id_list = []
     for packed_doc_vec in packed_doc_matrix:
         if manager.free_doc_idx:
             doc_id = manager.free_doc_idx.pop()
             manager.global_packed_doc_matrix[doc_id] = packed_doc_vec
+
         else:
             manager.resize_buffer()
             manager.global_packed_doc_matrix[manager.global_doc_count] = packed_doc_vec
             doc_id = manager.global_doc_count
             manager.global_doc_count += 1
+
+        ingested_doc_id_list.append(doc_id)
         doc_routing(manager, packed_doc_vec, doc_id)
         manager.doc_insertion += 1
+
         if manager.doc_insertion >= epoch_threshold:
             maintenance_cycle(manager)
             secondary_reassignment(manager)
             manager.doc_insertion = 0
+    return ingested_doc_id_list
 
 def orphan_reassignment(manager: Manager):
     orphan_id = list(manager.orphan_doc)
