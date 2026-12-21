@@ -234,7 +234,6 @@ and changed over HTTP while it runs. Documents are added and deleted live throug
 index's own ingestion and deletion paths, with no index rebuild. After the first four
 commands in [Try it yourself](#try-it-yourself):
 
-    mkdir -p api/manager api/corpus
     uvicorn api.main:app
 
 Then open http://127.0.0.1:8000/docs to try every endpoint from the browser. If the index

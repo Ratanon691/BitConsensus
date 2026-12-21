@@ -1,9 +1,12 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from api.services.search import hybrid_search_with_response
+from api.schemas import SearchResponse
+from api.dependencies import get_state
+
 
 router = APIRouter()
 
-@router.get('/ask')
-def ask_hybrid_search(question: str):
-    response = hybrid_search_with_response(question)
+@router.get('/ask', response_model = SearchResponse)
+def ask_hybrid_search(question: str, app_state = Depends(get_state)):
+    response = hybrid_search_with_response(app_state, question)
     return response
